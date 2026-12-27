@@ -1,0 +1,14 @@
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+
+# Generated demo / job artifacts
+demo_outputs/
+
+# Large weights (>100 MB GitHub file limit) & raw personal training clips
+models/trocr_camera_ink/
+training_data/clips/
+training_data/features/

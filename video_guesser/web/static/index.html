@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silent Video-to-Text Guesser</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --border: #232e42;
+      --text: #e7eef8;
+      --muted: #8fa3bf;
+      --accent: #38d2ff;
+      --green: #38e59a;
+      --amber: #ffb84d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top left, #152036, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 28px 20px 56px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.7rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .badge { background: rgba(56, 210, 255, 0.12); color: var(--accent); border: 1px solid rgba(56, 210, 255, 0.35); padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.02rem; color: #f1f6ff; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin: 12px 0 6px; }
+    select, input[type="text"], input[type="file"] {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0d131d;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .btn {
+      width: 100%;
+      margin-top: 14px;
+      padding: 11px 14px;
+      border-radius: 9px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      background: linear-gradient(135deg, #38d2ff, #2d8cff);
+      color: #071019;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn:hover { opacity: 0.94; }
+    .btn:disabled { opacity: 0.5; cursor: wait; }
+    .btn-secondary {
+      background: #1b2538;
+      color: var(--text);
+      border: 1px solid var(--border);
+      margin-top: 8px;
+    }
+    .demo-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .demo-row button { margin-top: 0; padding: 8px 6px; font-size: 0.8rem; }
+    .status { margin-top: 10px; font-size: 0.84rem; color: var(--muted); min-height: 20px; }
+    .progress-wrap { margin-top: 8px; height: 6px; background: #1c2434; border-radius: 99px; overflow: hidden; display: none; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width 0.25s ease; }
+    .guess-list { display: flex; flex-direction: column; gap: 10px; }
+    .guess-item {
+      background: #0d131d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .guess-item.top { border-color: rgba(56, 229, 154, 0.55); background: rgba(56, 229, 154, 0.06); }
+    .guess-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .guess-text { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.01em; }
+    .guess-conf { font-size: 0.85rem; color: var(--green); font-weight: 600; }
+    .bar-bg { height: 5px; background: #1e2738; border-radius: 99px; margin-top: 7px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); }
+    .media-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+    @media (max-width: 720px) { .media-grid { grid-template-columns: 1fr; } }
+    video { width: 100%; max-height: 360px; border-radius: 10px; background: #000; border: 1px solid var(--border); }
+    canvas { width: 100%; height: 190px; background: #0d131d; border-radius: 10px; border: 1px solid var(--border); }
+    .ink-box { background: #f8f9fa; border-radius: 10px; padding: 8px; display: flex; align-items: center; justify-content: center; min-height: 120px; }
+    .ink-box img { max-width: 100%; max-height: 170px; }
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .pill { background: #0d131d; border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: 0.8rem; color: var(--muted); }
+    .pill strong { color: var(--text); }
+    .download-link { display: none; margin-top: 6px; font-size: 0.8rem; color: var(--accent); text-decoration: none; }
+    .check-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; font-size: 0.82rem; color: var(--muted); }
+    .check-row input { width: auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Silent Video-to-Text Guesser</h1>
+        <div class="subtitle">Purely visual inference + trainable PyTorch Trajectory CTC network + optional TrOCR</div>
+      </div>
+      <span class="badge" id="mlBadge">Checking ML models...</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>1. Upload Silent Video</h2>
+        <form id="uploadForm">
+          <label for="videoFile">Video file (MP4, MOV, AVI)</label>
+          <input type="file" id="videoFile" accept="video/*" required />
+
+          <label for="modeSelect">Input Modality</label>
+          <select id="modeSelect">
+            <option value="auto">Auto-Detect (Phone / Keyboard / Pencil)</option>
+            <option value="phone">Phone Movement &amp; Shake (6-DoF Torque)</option>
+            <option value="keyboard">Finger Movement (Keyboard)</option>
+            <option value="pencil">Pencil / Pen Movement (Writing)</option>
+          </select>
+
+          <label for="viewSelect">Camera Angle</label>
+          <select id="viewSelect">
+            <option value="auto">Auto-Detect</option>
+            <option value="opposite">Opposite (Facing Typist/Writer)</option>
+            <option value="direct">Direct / Overhead / Nearby</option>
+          </select>
+
+          <label class="check-row"><input type="checkbox" id="selfieMirror" /><span>Selfie / Front-Camera Mirrored</span></label>
+          <label class="check-row"><input type="checkbox" id="useTrocr" checked /><span>Enable TrOCR Neural OCR (lightweight small model)</span></label>
+
+          <button type="submit" class="btn" id="analyzeBtn">Analyze Silent Video</button>
+        </form>
+
+        <div class="progress-wrap" id="progressWrap"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="status" id="statusMsg">Ready.</div>
+      </div>
+
+      <div class="card">
+        <h2>Top Text Guesses</h2>
+        <div class="meta-pills" id="metaPills">
+          <div class="pill">Mode: <strong>—</strong></div>
+          <div class="pill">Viewpoint: <strong>—</strong></div>
+          <div class="pill">Neural CTC: <strong>—</strong></div>
+          <div class="pill">Avg Cam Shake: <strong>—</strong></div>
+        </div>
+        <div class="guess-list" id="guessList">
+          <div class="guess-item"><span style="color: var(--muted)">Upload a video or run a demo to see ranked text hypotheses.</span></div>
+        </div>
+
+        <div id="feedbackCard" style="display: none; margin-top: 16px; padding: 14px; border-radius: 10px; border: 1px solid rgba(56, 210, 255, 0.35); background: rgba(56, 210, 255, 0.05);">
+          <h2 style="margin: 0 0 6px; font-size: 0.96rem;">Confirm What You Wrote &amp; Fine-Tune</h2>
+          <div style="font-size: 0.82rem; color: var(--muted); margin-bottom: 8px;">No need to re-upload the video — enter the exact text you wrote/typed below to save it and fine-tune immediately.</div>
+          <form id="feedbackForm">
+            <input type="text" id="feedbackText" placeholder="e.g. roshan is very brave" required />
+            <button type="submit" class="btn" id="feedbackBtn" style="background: linear-gradient(135deg, #38e59a, #1fb878); color: #051610;">Save Correction &amp; Fine-Tune Model</button>
+          </form>
+          <div id="feedbackStatus" style="margin-top: 8px; font-size: 0.85rem; color: var(--green); min-height: 18px;"></div>
+        </div>
+
+        <div class="media-grid">
+          <div>
+            <label>Annotated Motion Overlay (Silent)</label>
+            <video id="outVideo" controls muted playsinline></video>
+            <a id="downloadLink" class="download-link" target="_blank" download="annotated.mp4">Download Annotated MP4</a>
+          </div>
+          <div>
+            <label>Extracted Micro-Shake &amp; Torque Waveforms</label>
+            <canvas id="signalChart" width="540" height="220"></canvas>
+          </div>
+        </div>
+
+        <div id="inkSection" style="display: none; margin-top: 14px;">
+          <label>Reconstructed Virtual Ink (From Hidden/Opposite Pencil Shaft)</label>
+          <div class="ink-box"><img id="inkImg" alt="Virtual ink" /></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById("statusMsg");
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const feedbackBtn = document.getElementById("feedbackBtn");
+    const feedbackCard = document.getElementById("feedbackCard");
+    const feedbackStatus = document.getElementById("feedbackStatus");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressFill = document.getElementById("progressFill");
+    let currentJobId = null;
+
+    async function refreshMlStatus() {
+      try {
+        const res = await fetch("/api/ml/status");
+        const st = await res.json();
+        const badge = document.getElementById("mlBadge");
+        badge.textContent = `CTC Net: ${st.ctc_model_exists ? "Ready" : "Not Trained"} | TrOCR: ${st.trocr_cached ? "Cached" : "Off"} | Paired Clips: ${st.paired_samples}`;
+      } catch (_) {}
+    }
+    refreshMlStatus();
+
+    function setBusy(busy, msg, pct = null) {
+      analyzeBtn.disabled = busy;
+      if (feedbackBtn) feedbackBtn.disabled = busy;
+      statusEl.textContent = msg;
+      if (pct !== null) {
+        progressWrap.style.display = "block";
+        progressFill.style.width = `${Math.max(4, Math.min(100, pct))}%`;
+      } else if (!busy) {
+        progressWrap.style.display = "none";
+      }
+    }
+
+    function drawChart(signals, taps) {
+      const canvas = document.getElementById("signalChart");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (!signals || signals.length === 0) return;
+
+      const shake = signals.map(s => s.shake_energy || 0);
+      const torque = signals.map(s => Math.hypot(s.phone_pitch_vel || 0, s.phone_roll_vel || 0));
+      const speed = signals.map(s => (s.finger_speed || 0) + (s.pencil_speed || 0));
+
+      function plotSeries(arr, color, scaleMax) {
+        const mx = scaleMax || Math.max(...arr, 1e-6);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        arr.forEach((v, idx) => {
+          const x = (idx / Math.max(1, arr.length - 1)) * (w - 20) + 10;
+          const y = h - 18 - (v / mx) * (h - 40);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      plotSeries(shake, "#38e59a");
+      plotSeries(torque, "#38d2ff");
+      plotSeries(speed, "#ffb84d");
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.setLineDash([3, 3]);
+      (taps || []).forEach(t => {
+        const x = (t.frame_idx / Math.max(1, signals.length - 1)) * (w - 20) + 10;
+        ctx.beginPath();
+        ctx.moveTo(x, 12);
+        ctx.lineTo(x, h - 18);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      ctx.font = "11px sans-serif";
+      ctx.fillStyle = "#38e59a"; ctx.fillText("Shake", 14, 15);
+      ctx.fillStyle = "#38d2ff"; ctx.fillText("Phone Torque", 62, 15);
+      ctx.fillStyle = "#ffb84d"; ctx.fillText("Finger/Pencil Speed", 150, 15);
+    }
+
+    function renderResult(data) {
+      const diag = data.diagnostics || {};
+      const gt = data.ground_truth ? `<div class="pill">Truth: <strong>${data.ground_truth}</strong></div>` : "";
+      document.getElementById("metaPills").innerHTML = `
+        ${gt}
+        <div class="pill">Mode: <strong>${data.mode_detected}</strong></div>
+        <div class="pill">Viewpoint: <strong>${data.viewpoint_detected}</strong></div>
+        <div class="pill">Neural CTC: <strong>${diag.ctc_model_used ? "Active" : "Off"}</strong></div>
+        <div class="pill">Avg Cam Shake: <strong>${diag.mean_camera_shake_px ?? 0} px</strong></div>
+      `;
+
+      const listEl = document.getElementById("guessList");
+      const preds = data.predictions || [];
+      if (preds.length === 0) {
+        listEl.innerHTML = `<div class="guess-item">No confident text sequence detected.</div>`;
+      } else {
+        listEl.innerHTML = preds.map((p, idx) => `
+          <div class="guess-item ${idx === 0 ? "top" : ""}">
+            <div class="guess-header">
+              <span class="guess-text">#${idx + 1} &nbsp;${p.text}</span>
+              <span class="guess-conf">${(p.confidence * 100).toFixed(1)}%</span>
+            </div>
+            <div class="bar-bg"><div class="bar-fill" style="width:${Math.max(4, p.confidence * 100)}%"></div></div>
+          </div>
+        `).join("");
+      }
+
+      const vid = document.getElementById("outVideo");
+      const dl = document.getElementById("downloadLink");
+      if (data.annotated_video_url) {
+        const url = data.annotated_video_url + "?t=" + Date.now();
+        vid.src = url;
+        vid.load();
+        dl.href = data.annotated_video_url;
+        dl.style.display = "inline-block";
+      }
+      drawChart(data.signals, data.tap_events);
+
+      const inkSec = document.getElementById("inkSection");
+      if (data.virtual_ink_image_b64) {
+        document.getElementById("inkImg").src = "data:image/png;base64," + data.virtual_ink_image_b64;
+        inkSec.style.display = "block";
+      } else {
+        inkSec.style.display = "none";
+      }
+
+      if (data.job_id && !data.ground_truth) {
+        currentJobId = data.job_id;
+        feedbackCard.style.display = "block";
+        feedbackStatus.textContent = "";
+        document.getElementById("feedbackText").value = "";
+        document.getElementById("feedbackText").focus();
+      } else {
+        currentJobId = null;
+        feedbackCard.style.display = "none";
+      }
+    }
+
+    async function pollJob(jobId, onDone) {
+      while (true) {
+        await new Promise(r => setTimeout(r, 700));
+        const res = await fetch(`/api/jobs/${jobId}`);
+        const job = await res.json();
+        if (!res.ok) throw new Error(job.detail || "Job lookup failed");
+        if (job.status === "error") throw new Error(job.error || "Job failed");
+        if (job.status === "done") {
+          onDone(job.result);
+          return;
+        }
+        setBusy(true, job.stage || "Processing...", job.progress || 15);
+      }
+    }
+
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById("videoFile");
+      if (!fileInput.files.length) return;
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+      fd.append("mode", document.getElementById("modeSelect").value);
+      fd.append("viewpoint", document.getElementById("viewSelect").value);
+      fd.append("selfie_mirror", document.getElementById("selfieMirror").checked ? "true" : "false");
+      fd.append("use_trocr", document.getElementById("useTrocr").checked ? "true" : "false");
+
+      setBusy(true, "Uploading silent video...", 5);
+      try {
+        const res = await fetch("/api/analyze", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+        await pollJob(data.job_id, (result) => {
+          renderResult(result);
+          setBusy(false, `Done (${result.duration_s}s @ ${result.fps} FPS).`, 100);
+          refreshMlStatus();
+        });
+      } catch (err) {
+        setBusy(false, "Error: " + err.message);
+      }
+    });
+
+    document.getElementById("feedbackForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentJobId) return;
+      const textVal = document.getElementById("feedbackText").value.trim();
+      if (!textVal) return;
+
+      const fd = new FormData();
+      fd.append("text", textVal);
+      fd.append("train_after", "true");
+      fd.append("selfie_mirror", document.getElementById("selfieMirror").checked ? "true" : "false");
+
+      setBusy(true, "Saving correction and fine-tuning model...", 10);
+      feedbackStatus.style.color = "var(--muted)";
+      feedbackStatus.textContent = "Fine-tuning on your corrected text...";
+      try {
+        const res = await fetch(`/api/jobs/${currentJobId}/feedback`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Feedback submission failed");
+        await pollJob(data.job_id, (result) => {
+          setBusy(false, `Fine-tuned ready! real=${result.real_samples}, val_loss=${result.val_loss}. Upload the next video.`, 100);
+          feedbackStatus.style.color = "var(--green)";
+          feedbackStatus.textContent = `Fine-tuned & ready! (${result.real_samples} real clips, val_loss=${result.val_loss}) — Upload the next video on the left.`;
+          currentJobId = null;
+          document.getElementById("videoFile").value = "";
+          refreshMlStatus();
+        });
+      } catch (err) {
+        setBusy(false, "Error: " + err.message);
+        feedbackStatus.style.color = "var(--amber)";
+        feedbackStatus.textContent = "Error: " + err.message;
+      }
+    });
+
+  </script>
+</body>
+</html>
